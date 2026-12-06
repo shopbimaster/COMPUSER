@@ -147,13 +147,11 @@ function buildTapBlock(col, axis, day, start, step, g, itemHeight) {
   );
   el.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    const sel = session.tapSel ? { ...tapSel, el: undefined } : { day, start, step };
+    const selection = session.tapSel;
+    if (selection?.el !== el) return;
+    const preset = { day: selection.day, start: selection.start, step: selection.step };
     clearTapSelect();
-    openCourseModal("add", null, null, {
-      day: sel.day,
-      start: sel.start,
-      step: sel.step,
-    });
+    openCourseModal("add", null, null, preset);
   });
   session.tapSel = { day, start, step, el };
   col.appendChild(el);

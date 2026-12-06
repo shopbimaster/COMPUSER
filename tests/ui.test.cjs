@@ -7,7 +7,7 @@ const { JSDOM } = require('jsdom');
 const M = require('../core/model');
 const root = path.resolve(__dirname, '..');
 
-async function loadApp(t, overrides = {}) {
+async function loadApp(t, overrides = {}, platform) {
   let disk = null;
   const exports = [];
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'src/index.html'), 'utf8'), {
@@ -18,6 +18,7 @@ async function loadApp(t, overrides = {}) {
   win.requestAnimationFrame = () => 0; // DOM tests; actual layout is checked in Chromium separately.
   win.confirm = () => true;
   win.__ports = {
+    platform,
     storage: { load: async () => ({ text: disk, backup: null }), save: async text => { disk = text; }, ...overrides },
     share: { send: async (text, name) => { exports.push({ text, name }); return name; } }
   };
@@ -41,6 +42,35 @@ async function loadApp(t, overrides = {}) {
     disk: () => disk, exports
   };
 }
+
+test('Android grid tap opens add-course form with the extended selection and saves it', async t => {
+  const app = await loadApp(t, {}, 'android');
+  const { win } = app;
+  const grid = app.$('grid');
+  const column = grid.querySelector('.day-col[data-day="3"]');
+  const tap = (target, clientY) => target.dispatchEvent(new win.MouseEvent('click', { bubbles: true, clientY }));
+  tap(column, 1);
+  const selection = column.querySelector('.tap-select');
+  assert.ok(selection);
+  assert.equal(app.$('courseModal').hidden, true);
+
+  const touch = (type, clientY) => {
+    const event = new win.Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', { value: [{ clientX: 100, clientY }] });
+    selection.dispatchEvent(event);
+  };
+  const rows = [...grid.querySelectorAll('.sec')];
+  const rowHeight = parseFloat(rows[1].style.top) - parseFloat(rows[0].style.top);
+  touch('touchstart', 10);
+  touch('touchmove', 10 + rowHeight);
+  tap(selection.querySelector('.tap-plus'), 10);
+  assert.equal(app.$('courseModal').hidden, false);
+  assert.equal(grid.querySelector('.tap-select'), null);
+  app.$('f_name').value = '触屏加课';
+  await app.ui('course-editor').saveCourseFromForm();
+  const [slot] = JSON.parse(app.disk()).schedules[0].courses[0].timeSlots;
+  assert.deepEqual([slot.day, slot.start, slot.step], [3, 1, 2]);
+});
 
 test('module graph boots, adds/edits/deletes courses and persists before success', async t => {
   const app = await loadApp(t), editor = app.ui('course-editor');
