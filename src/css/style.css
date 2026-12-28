@@ -397,16 +397,11 @@ select option {
 .grid.col-bg-dark .day-col {
   background-color: rgba(0, 0, 0, var(--col-bg-a-dark, 0));
 }
-.day-col:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
-:root[data-theme="dark"] .day-col:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
 
 /* 课程块：实色圆角、白字（文字亮度自适应） */
 .course-block {
   position: absolute;
+  background-color: var(--course-bg);
   border-radius: 7px;
   padding: 3px;
   overflow: hidden;
@@ -2031,12 +2026,14 @@ textarea {
 /* ============ 调课（拖动 + 整日） ============ */
 /* 长按拖动中的课程块：抬升跟随手指 */
 .course-block.dragging {
-  opacity: 0.9;
+  background-color: var(--course-drag-bg);
+  filter: none;
+  transform: var(--drag-offset, translate(0, 0)) scale(1.04);
   z-index: 30;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   cursor: grabbing;
   /* 拖动中禁用 transform 过渡：严格 1:1 跟手，释放落点判定即时精确 */
-  transition: filter 0.15s;
+  transition: box-shadow 0.12s ease-out;
 }
 body.course-drag-active {
   user-select: none;

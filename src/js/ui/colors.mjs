@@ -89,6 +89,7 @@ function courseBlockStyle(c) {
   const lum = 0.299 * blend[0] + 0.587 * blend[1] + 0.114 * blend[2];
   return {
     bg: `rgba(${r}, ${g}, ${b}, ${a})`,
+    solidBg: rgbToHex(...blend),
     text: lum > 165 ? "#20242a" : "#ffffff",
   };
 }

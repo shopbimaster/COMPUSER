@@ -394,7 +394,8 @@ function buildCourseBlock(e, isCurrent, axis, gap) {
   el.style.right = gap + "px";
 
   const style = courseBlockStyle(c);
-  el.style.background = style.bg;
+  el.style.setProperty("--course-bg", style.bg);
+  el.style.setProperty("--course-drag-bg", style.solidBg);
   // 文字颜色：auto=按格子色亮度自动；black/white 为用户强制指定
   if (s.courseTextColor === "black") el.style.color = "#26282e";
   else if (s.courseTextColor === "white") el.style.color = "#ffffff";
@@ -445,7 +446,7 @@ function buildCourseBlock(e, isCurrent, axis, gap) {
 }
 
 // ---------- 课程长按拖动调课 ----------
-const DRAG_PRESS_MS = 1000; // 长按进入拖动的判定时长（用户权威：1 秒，彻底区分点击与拖动）
+const DRAG_PRESS_MS = 500;
 const DRAG_JITTER = 10; // 按下后的抖动容差：位移超此值取消长按（放行滚动）
 const DRAG_MIN_MOVE = 12; // 进入拖动后的最小有效位移（px）：低于此值释放视为误触，静默复位不弹调课
 // 拖动释放后短暂吞「同一块」的合成 click（替代旧全局布尔：跨块误吞其他课程详情）
@@ -456,7 +457,7 @@ function haptic() {
 }
 
 // 触摸优先设备（Android WebView / 触屏浏览器）：tap 会合成 mousedown/mouseup。
-// 若启用鼠标拖动路径，合成 mousedown 会在每次 tap 后重启长按定时器，1 秒后凭空
+// 若启用鼠标拖动路径，合成 mousedown 会在每次 tap 后重启长按定时器，超时后凭空
 // 激活「幽灵 drag」；随后用户在弹窗内点按钮的合成 mouseup 冒泡到 window 级监听，
 // finishDrag 以该按钮坐标命中下方课表格 → 弹出目标莫名的调课窗。
 // 触摸路径已完整覆盖拖动，触摸优先设备整体禁用鼠标路径。
@@ -499,7 +500,7 @@ function attachCourseDrag(el, c, sl) {
 
   const updateDrag = (x, y) => {
     if (!drag) return;
-    el.style.transform = `translate(${x - drag.x0}px, ${y - drag.y0}px)`;
+    el.style.setProperty("--drag-offset", `translate(${x - drag.x0}px, ${y - drag.y0}px)`);
   };
 
   // 统一收尾：清拖动态 class/transform/全局鼠标监听（正常释放与异常中断共用，杜绝悬空残留）
@@ -507,7 +508,7 @@ function attachCourseDrag(el, c, sl) {
     drag = null;
     el.classList.remove("dragging");
     document.body.classList.remove("course-drag-active");
-    el.style.transform = "";
+    el.style.removeProperty("--drag-offset");
     window.removeEventListener("mousemove", onWinMouseMove);
     window.removeEventListener("mouseup", onWinMouseUp);
   };
@@ -537,8 +538,11 @@ function attachCourseDrag(el, c, sl) {
     const toDay = Number(colEl.dataset.day);
     // 目标起始节 = 与块覆盖区间重叠像素最多的整课程格（块压到哪几节多就吸到哪），
     // 而非按顶边/中心单点命中
-    const y0 = rect.top - colRect.top;
-    const y1 = rect.bottom - colRect.top;
+    // 放大只影响外观，吸附仍用原始课程高度。
+    const centerY = rect.top + rect.height / 2 - colRect.top;
+    const halfHeight = parseFloat(el.style.height) / 2;
+    const y0 = centerY - halfHeight;
+    const y1 = centerY + halfHeight;
     let toStart = 1;
     let bestOv = -1;
     for (let k = 1; k + sl.step - 1 <= s.classNum; k++) {
@@ -558,6 +562,7 @@ function attachCourseDrag(el, c, sl) {
   // 异常中断（系统截图/来电/手势打断 → touchcancel，或窗口失焦/页面隐藏）：
   // 静默回弹原位，不弹调课窗——否则 drag 状态与 transform 残留，课程块悬空
   const cancelDrag = () => {
+    cancelPress();
     if (!drag) return;
     cleanupDrag();
     session.suppressClick = { el, t: Date.now() };
@@ -623,13 +628,9 @@ function attachCourseDrag(el, c, sl) {
       cancelPress();
       pressX = e.clientX;
       pressY = e.clientY;
-      pressTimer = setTimeout(() => {
-        beginDrag(pressX, pressY);
-        // 拖动中鼠标监听升级到 window：拖太快指针跑出元素，事件不再丢失
-        window.addEventListener("mousemove", onWinMouseMove);
-        window.addEventListener("mouseup", onWinMouseUp);
-      }, DRAG_PRESS_MS);
+      pressTimer = setTimeout(() => beginDrag(pressX, pressY), DRAG_PRESS_MS);
     });
+    el.addEventListener("mouseup", cancelPress);
     el.addEventListener("mousemove", (e) => pressMove(e.clientX, e.clientY)); // 未拖动：容差取消长按
     el.addEventListener("mouseleave", () => {
       if (!drag) cancelPress();
@@ -642,15 +643,9 @@ function attachCourseDrag(el, c, sl) {
     finishDrag(e.clientX, e.clientY);
   };
   // 窗口失焦/页面隐藏（任务栏截图、alt-tab 等）：取消长按与拖动，回弹防悬空
-  window.addEventListener("blur", () => {
-    cancelPress();
-    cancelDrag();
-  });
+  window.addEventListener("blur", cancelDrag);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      cancelPress();
-      cancelDrag();
-    }
+    if (document.hidden) cancelDrag();
   });
 } // ---------- 顶栏与周数面板 ----------
 function weekStatusText() {
